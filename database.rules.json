@@ -1,6 +1,10 @@
 {
   "rules": {
     "users": {
+      "solo": {
+        ".read": true,
+        ".write": true
+      },
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",
         ".write": "auth != null && auth.uid == $uid"

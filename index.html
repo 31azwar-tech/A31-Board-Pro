@@ -641,6 +641,9 @@ optgroup{font-size:11px;color:var(--ink3)}
 .switch i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left var(--tr);box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .switch.on i{left:21px}
 .pill{font-size:11px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--green);color:#fff}
+.pill.ok{background:var(--green)}
+.pill.warn{background:#FF9500}
+.pill.bad{background:var(--red)}
 .set-time{border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--card);color:var(--ink);font-size:13px}
 /* Activity log & changelog list */
 .log-list{max-height:60vh;overflow:auto}
@@ -722,7 +725,7 @@ optgroup{font-size:11px;color:var(--ink3)}
 .set-foot{text-align:center;font-size:11.5px;color:var(--ink3);line-height:1.7;margin-top:22px}
 </style>
 <!-- ===== PWA ===== -->
-<meta name="theme-color" content="#3B82F6">
+<meta name="theme-color" content="#1A233E">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="A31 Board">
@@ -2724,6 +2727,83 @@ function ensurePrefs(){
 }
 function setPref(k,v){ S.ui[k]=v; save(); render(); }
 function togglePref(k){ S.ui[k]=!S.ui[k]; save(); render(); }
+/* ----- Settings helpers: install + sync status ----- */
+function installStatusText(){
+  detectInstalled();
+  if(window.__isInstalled) return 'Sudah ter-install \u00b7 cek laci aplikasi';
+  if(window.__canInstall)  return 'Ketuk untuk memasang ke perangkat';
+  return 'Pasang ke HP/laptop (jadi aplikasi)';
+}
+function syncPillText(){
+  if(!(window.__FB && window.__FB.configured)) return 'Lokal';
+  if(navigator.onLine===false) return 'Offline';
+  if(__lastRemoteOk) return 'Tersinkron';
+  if(__lastError) return 'Gagal';
+  return 'Menghubungkan';
+}
+function syncPillClass(){
+  const t=syncPillText();
+  if(t==='Tersinkron') return 'ok';
+  if(t==='Gagal') return 'bad';
+  return 'warn';
+}
+function syncStatusSub(){
+  if(!(window.__FB && window.__FB.configured)) return 'Firebase belum dikonfigurasi (mode lokal)';
+  if(__lastRemoteOk) return 'Terhubung ke server \u00b7 ketuk untuk diagnosa';
+  if(__lastError) return 'Ketuk untuk jalankan Diagnostik Sinkronisasi';
+  return 'Belum terkonfirmasi \u00b7 ketuk untuk diagnosa';
+}
+/* Full sync diagnostic: probes write permission for each data type. */
+async function openSyncDiagnostic(){
+  if(!(window.__FB && window.__FB.configured)){
+    alert('Diagnostik Sinkronisasi\n\nFirebase belum dikonfigurasi di aplikasi ini, jadi data hanya tersimpan LOKAL di perangkat ini.\n\nUntuk mengaktifkan sinkron, tempel Firebase config di index.html lalu publish Security Rules.');
+    return;
+  }
+  const uid = (typeof CURRENT_UID!=='undefined' && CURRENT_UID) ? CURRENT_UID : 'solo';
+  cmpToast('Menjalankan diagnostik\u2026');
+  const lines=[];
+  lines.push('Diagnostik Sinkronisasi');
+  lines.push('');
+  lines.push('Menguji apakah aplikasi boleh menyimpan ke server untuk tiap jenis data.');
+  lines.push('Bila ada yang "DITOLAK", biasanya Security Rules Realtime Database belum');
+  lines.push('mengizinkan path itu \u2014 itulah sebab data bisa hilang.');
+  lines.push('');
+  lines.push('Path: users/'+uid);
+  lines.push('');
+  let mod=null;
+  try{
+    mod = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js');
+  }catch(e){ alert('Diagnostik gagal memuat modul Firebase:\n'+(e&&e.message||e)); return; }
+  const db = mod.getDatabase();
+  const probes = [
+    ['board (tasks/folders/compass)', 'users/'+uid+'/board/__diag'],
+    ['tasks',    'users/'+uid+'/__diag_tasks'],
+    ['folders',  'users/'+uid+'/__diag_folders'],
+    ['compass',  'users/'+uid+'/__diag_compass'],
+    ['reviews (snapshots)', 'users/'+uid+'/__diag_reviews'],
+  ];
+  for(const [label,path] of probes){
+    try{
+      await mod.set(mod.ref(db, path), { t: Date.now() });
+      await mod.set(mod.ref(db, path), null);   // clean up
+      lines.push('\u2705 '+label+' \u2014 DIIZINKAN');
+    }catch(e){
+      const code=(e&&(e.code||e.message))||String(e);
+      lines.push('\u274C '+label+' \u2014 DITOLAK ('+code+')');
+    }
+  }
+  lines.push('');
+  lines.push('['+(window.__FB.configured?'configured=YES':'configured=NO')+', '
+    +(navigator.onLine===false?'browser=OFFLINE':'browser=online')+', build '+(window.__BUILD||'?')+']');
+  const anyDenied = lines.some(l=>l.includes('DITOLAK'));
+  if(anyDenied){
+    lines.push('');
+    lines.push('\u2192 Solusi: buka Firebase Console \u2192 Realtime Database \u2192 Rules,');
+    lines.push('  tempel isi database.rules.json, lalu klik Publish.');
+  }
+  alert(lines.join('\n'));
+}
+
 function renderSettings(el){
   ensurePrefs();
   const th=currentTheme();
@@ -2757,7 +2837,8 @@ function renderSettings(el){
       +'<div class="set-row clickable" onclick="openActivityLog()"><span class="si">'+ic('clock',18)+'</span><div class="sl"><b>Activity Log</b><span>'+((S.log||[]).length)+' catatan</span></div>'+ic('chevRight',16)+'</div>'
       +'<div class="set-row clickable" onclick="exportBackup()"><span class="si">'+ic('download',18)+'</span><div class="sl"><b>Export backup</b><span>Simpan seluruh board sebagai file .json</span></div>'+ic('chevRight',16)+'</div>'
       +'<div class="set-row clickable" onclick="importBackup()"><span class="si">'+ic('upload',18)+'</span><div class="sl"><b>Import backup</b><span>Mengganti semua data yang ada</span></div>'+ic('chevRight',16)+'</div>'
-      +'<div class="set-row"><span class="si">'+ic('globe',18)+'</span><div class="sl"><b>Status sinkron</b><span>Terakhir tersimpan beberapa detik lalu</span></div><span class="pill">Tersinkron</span></div>'
+      +'<div class="set-row clickable" onclick="installApp()"><span class="si">'+ic('rocket',18)+'</span><div class="sl"><b>Install Aplikasi</b><span>'+installStatusText()+'</span></div>'+ic('chevRight',16)+'</div>'
+      +'<div class="set-row clickable" onclick="openSyncDiagnostic()"><span class="si">'+ic('globe',18)+'</span><div class="sl"><b>Status sinkron</b><span>'+syncStatusSub()+'</span></div><span class="pill '+syncPillClass()+'">'+syncPillText()+'</span></div>'
     +'</div>'
 
     +'<div class="set-sec">Akun</div>'
@@ -3201,15 +3282,42 @@ if('serviceWorker' in navigator){
   });
 }
 let deferredPrompt=null;
+window.__canInstall=false;      // true when browser offered beforeinstallprompt
+window.__isInstalled=false;     // true when running as installed PWA
+function detectInstalled(){
+  try{ window.__isInstalled = window.matchMedia('(display-mode: standalone)').matches
+    || window.navigator.standalone===true; }catch(e){}
+}
+detectInstalled();
+/* Called by the Settings row and the floating button. */
+async function installApp(){
+  detectInstalled();
+  if(window.__isInstalled){ alert('Aplikasi sudah ter-install di perangkat ini. Cek laci aplikasi (app drawer) Android Anda.'); return; }
+  if(deferredPrompt){
+    deferredPrompt.prompt();
+    const res=await deferredPrompt.userChoice;
+    deferredPrompt=null; window.__canInstall=false;
+    const b=document.getElementById('install-btn'); if(b) b.classList.remove('show');
+    if(S.ui.view==='settings') render();
+    return;
+  }
+  // No prompt available yet — explain per-platform (iOS never fires beforeinstallprompt)
+  const isiOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if(isiOS){
+    alert('Di iPhone/iPad:\n\n1) Buka aplikasi ini di Safari\n2) Tap tombol Share (kotak dengan panah ke atas)\n3) Pilih "Add to Home Screen" \u2192 Add');
+  } else {
+    alert('Untuk meng-install:\n\nBuka menu browser (\u22ee) \u2192 pilih "Install app" / "Add to Home screen".\n\nSetelah ter-install, ikon A31 Board Pro muncul di laci aplikasi (app drawer) Android Anda.');
+  }
+}
 window.addEventListener('beforeinstallprompt', (e)=>{
-  e.preventDefault(); deferredPrompt=e;
+  e.preventDefault(); deferredPrompt=e; window.__canInstall=true;
   const b=document.getElementById('install-btn'); if(b) b.classList.add('show');
+  if(S.ui && S.ui.view==='settings') render();
 });
-document.getElementById('install-btn').addEventListener('click', async ()=>{
-  const b=document.getElementById('install-btn');
-  if(deferredPrompt){ deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt=null; b.classList.remove('show'); }
-});
-window.addEventListener('appinstalled', ()=>{ const b=document.getElementById('install-btn'); if(b) b.classList.remove('show'); });
+document.getElementById('install-btn').addEventListener('click', installApp);
+window.addEventListener('appinstalled', ()=>{ window.__isInstalled=true; window.__canInstall=false;
+  const b=document.getElementById('install-btn'); if(b) b.classList.remove('show');
+  if(S.ui && S.ui.view==='settings') render(); });
 
 // Handle app-shortcut deep links (?smart=today, ?add=1)
 (function(){ const q=new URLSearchParams(location.search);

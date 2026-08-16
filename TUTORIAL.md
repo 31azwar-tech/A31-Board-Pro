@@ -191,15 +191,22 @@ Firebase perlu tahu bahwa alamat GitHub Pages Anda boleh dipakai untuk login.
    `NAMA-ANDA.github.io`
 4. **Add**.
 
-### 5.3 Pasang aturan keamanan database
-Ini memastikan **hanya Anda** yang bisa membaca/menulis data Anda.
+### 5.3 Pasang aturan keamanan database (WAJIB — ini penyebab error PERMISSION_DENIED)
+Aplikasi ini memakai **mode solo** (tanpa perlu login Google), dan menyimpan data di
+path `users/solo`. Jadi aturannya harus mengizinkan path itu. Kalau langkah ini
+dilewati, aplikasi akan menampilkan error **PERMISSION_DENIED** dan data tidak tersimpan
+ke server (hanya lokal).
 
 1. Buka **Firebase Console → Build → Realtime Database → tab Rules**.
-2. Hapus isi yang ada, ganti dengan ini persis:
+2. Hapus isi yang ada, ganti dengan ini **persis**:
    ```json
    {
      "rules": {
        "users": {
+         "solo": {
+           ".read": true,
+           ".write": true
+         },
          "$uid": {
            ".read": "auth != null && auth.uid == $uid",
            ".write": "auth != null && auth.uid == $uid"
@@ -208,8 +215,13 @@ Ini memastikan **hanya Anda** yang bisa membaca/menulis data Anda.
      }
    }
    ```
-   (Isinya sama dengan file `database.rules.json`.)
+   (Isinya sama dengan file `database.rules.json` yang terbaru.)
 3. Klik **Publish**.
+
+> Catatan keamanan: karena mode solo tidak pakai login, path `users/solo` bisa
+> dibaca/ditulis siapa saja yang tahu URL database Anda. Untuk aplikasi pribadi ini
+> umumnya cukup aman (URL-nya acak dan tidak dipublikasikan). Kalau nanti Anda ingin
+> benar-benar terkunci per akun Google, aktifkan login dan kita ubah aturannya.
 
 ### 5.4 Coba!
 1. Buka alamat `https://NAMA-ANDA.github.io/A31-Board/` di browser.
@@ -241,8 +253,21 @@ Ini memastikan **hanya Anda** yang bisa membaca/menulis data Anda.
 **Klik Login Google, muncul error "unauthorized domain".**
 - Domain belum didaftarkan. Ulangi **Bagian 5.2** — tambahkan `NAMA-ANDA.github.io` di Authorized domains.
 
+**Muncul error "PERMISSION_DENIED" saat menambah tugas.** (paling sering!)
+- Security Rules belum di-publish atau masih memakai aturan lama yang butuh login. Buka **Bagian 5.3**, tempel aturan yang **ada blok `"solo"`-nya**, lalu **Publish**. Setelah itu buka aplikasi → **Setting → Status sinkron** → ketuk untuk jalankan **Diagnostik Sinkronisasi**; semua baris harus **DIIZINKAN (✅)**.
+
+**Cek koneksi kapan saja lewat Diagnostik.**
+- Di aplikasi: **Setting → Status sinkron** (ada label warna: hijau *Tersinkron*, oranye *Menghubungkan/Offline/Lokal*, merah *Gagal*). Ketuk untuk menguji izin simpan tiap jenis data. Kalau ada yang **DITOLAK**, itu tanda Rules belum benar.
+
 **Login berhasil tapi data tidak tersimpan/tidak sinkron.**
 - Aturan database belum dipasang. Ulangi **Bagian 5.3** dan klik **Publish**.
+
+**Ikon aplikasi masih ada logo Chrome kecil menempel.**
+- Itu terjadi kalau versi lama masih ter-install. **Hapus** ikon lama dari perangkat, lalu install ulang lewat **Setting → Install Aplikasi**. Ikon baru sudah full (tanpa badge Chrome).
+
+**Tidak muncul pilihan Install.**
+- Di Android/Chrome: tunggu beberapa detik setelah halaman dibuka, lalu coba **Setting → Install Aplikasi**, atau menu browser ⋮ → **Install app**. Setelah ter-install, ikonnya muncul di **laci aplikasi (app drawer)**, bukan hanya home screen.
+- Di iPhone: hanya bisa lewat **Safari** → tombol Share → **Add to Home Screen**.
 
 **Halaman kosong/putih setelah upload.**
 - Biasanya salah edit di Bagian 3 (kutip/koma kehapus). Buka file lagi, pastikan blok `firebaseConfig` persis 7 baris dan diapit `{ ... };`. Atau di browser tekan F12 → tab **Console** untuk lihat pesan error.
