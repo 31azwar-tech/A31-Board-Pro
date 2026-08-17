@@ -192,10 +192,9 @@ Firebase perlu tahu bahwa alamat GitHub Pages Anda boleh dipakai untuk login.
 4. **Add**.
 
 ### 5.3 Pasang aturan keamanan database (WAJIB — ini penyebab error PERMISSION_DENIED)
-Aplikasi ini memakai **mode solo** (tanpa perlu login Google), dan menyimpan data di
-path `users/solo`. Jadi aturannya harus mengizinkan path itu. Kalau langkah ini
-dilewati, aplikasi akan menampilkan error **PERMISSION_DENIED** dan data tidak tersimpan
-ke server (hanya lokal).
+Aplikasi ini punya **login Google** (disarankan) dan **mode solo** (opsional).
+Aturannya harus mengizinkan keduanya. Kalau langkah ini dilewati, akan muncul
+error **PERMISSION_DENIED** dan data tidak tersimpan ke server (hanya lokal).
 
 1. Buka **Firebase Console → Build → Realtime Database → tab Rules**.
 2. Hapus isi yang ada, ganti dengan ini **persis**:
@@ -208,8 +207,8 @@ ke server (hanya lokal).
            ".write": true
          },
          "$uid": {
-           ".read": "auth != null && auth.uid == $uid",
-           ".write": "auth != null && auth.uid == $uid"
+           ".read": "auth != null && ('u_' + auth.uid) == $uid",
+           ".write": "auth != null && ('u_' + auth.uid) == $uid"
          }
        }
      }
@@ -218,17 +217,19 @@ ke server (hanya lokal).
    (Isinya sama dengan file `database.rules.json` yang terbaru.)
 3. Klik **Publish**.
 
-> Catatan keamanan: karena mode solo tidak pakai login, path `users/solo` bisa
-> dibaca/ditulis siapa saja yang tahu URL database Anda. Untuk aplikasi pribadi ini
-> umumnya cukup aman (URL-nya acak dan tidak dipublikasikan). Kalau nanti Anda ingin
-> benar-benar terkunci per akun Google, aktifkan login dan kita ubah aturannya.
+**Arti aturan ini:**
+- Kalau Anda **login Google**, data Anda tersimpan di `users/u_<id-akun-Anda>` dan **hanya Anda** yang bisa membaca/menulisnya — aman & tidak bisa ditimpa akun lain.
+- **Mode solo** (`users/solo`) terbuka bagi siapa saja yang tahu URL database — hanya untuk 1 perangkat, jangan dipakai bila Anda ingin data terkunci.
+
+> **Untuk mencegah data saling menimpa antar HP & web: gunakan Login Google di semua perangkat** (akun yang sama). Aplikasi kini juga punya pengaman timestamp: perangkat tidak akan menimpa data server sebelum menerima data terbaru lebih dulu.
 
 ### 5.4 Coba!
-1. Buka alamat `https://NAMA-ANDA.github.io/A31-Board/` di browser.
-2. Klik **Login Google** → pilih akun Anda.
-3. Kalau berhasil, di pojok atas status berubah jadi **"Synced"** (bukan lagi "Local only").
-4. Coba tambah satu tugas. Buka alamat yang sama di HP dan login akun yang sama —
-   tugas Anda muncul di sana juga. 🎉
+1. Buka alamat `https://NAMA-ANDA.github.io/A31-Board/` di browser. Muncul **layar login**.
+2. Klik **Login dengan Google** → pilih akun Anda. (Untuk sinkron antar perangkat, ini yang disarankan.)
+3. Kalau berhasil, masuk ke aplikasi dan status di **Setting → Status sinkron** hijau **Tersinkron**.
+4. Tambah satu tugas. Buka alamat yang sama **di HP**, **login akun Google yang sama** — tugas Anda muncul di sana juga, dan perubahan di kedua sisi tidak saling menimpa. 🎉
+
+> **Penting soal sinkron:** pakai **akun Google yang sama** di web dan HP. Kalau di satu perangkat Anda memilih "mode solo" dan di perangkat lain login Google, keduanya memakai penyimpanan berbeda dan tidak akan sinkron.
 
 ---
 
